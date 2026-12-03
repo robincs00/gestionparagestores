@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Catálogo de productos</title>
+  <meta name="description" content="Panel privado para administrar un catálogo de productos y exportarlo a PDF.">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <img id="brandLogo" alt="" hidden>
+      <span id="brandName">Mi catálogo</span>
+    </div>
+    <nav class="tabs" aria-label="Secciones">
+      <button type="button" class="tab is-active" data-view="products">Productos</button>
+      <button type="button" class="tab" data-view="export">Exportar PDF</button>
+      <button type="button" class="tab" data-view="settings">Ajustes</button>
+    </nav>
+  </header>
+
+  <main class="container">
+
+    <!-- ===== PRODUCTOS ===== -->
+    <section id="view-products" class="view">
+      <div class="page-head">
+        <div>
+          <h1>Productos</h1>
+          <p id="summary" class="muted"></p>
+        </div>
+        <button type="button" class="btn primary" id="btnNew">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          Nuevo producto
+        </button>
+      </div>
+
+      <div id="backupNotice" class="notice" role="status" hidden></div>
+
+      <div class="toolbar">
+        <label class="search">
+          <span class="sr-only">Buscar producto</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="search" type="search" placeholder="Buscar por nombre o marca" autocomplete="off">
+        </label>
+        <div id="filters" class="chips" role="group" aria-label="Filtrar por categoría"></div>
+      </div>
+
+      <div id="list" class="list"></div>
+
+      <div id="empty" class="empty" hidden>
+        <h2>Aún no hay productos</h2>
+        <p class="muted">Agrega tu primer producto o carga unos de ejemplo para probar el sitio.</p>
+        <div class="row-actions">
+          <button type="button" class="btn primary" id="emptyNew">Agregar producto</button>
+          <button type="button" class="btn" id="emptyDemo">Cargar demostración</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== EXPORTAR ===== -->
+    <section id="view-export" class="view" hidden>
+      <div class="page-head">
+        <div>
+          <h1>Exportar PDF</h1>
+          <p class="muted">Ordenado de menor a mayor precio, 4 productos por página. Los productos agotados no aparecen.</p>
+        </div>
+      </div>
+      <div id="exportList" class="export-grid"></div>
+    </section>
+
+    <!-- ===== AJUSTES ===== -->
+    <section id="view-settings" class="view" hidden>
+      <div class="page-head">
+        <div>
+          <h1>Ajustes</h1>
+          <p class="muted">Tus datos se guardan solo en este navegador.</p>
+        </div>
+      </div>
+
+      <div class="cards">
+        <section class="card">
+          <h2>Tu marca</h2>
+          <label class="field">
+            <span>Nombre del negocio</span>
+            <input id="sName" type="text" maxlength="60" placeholder="Mi catálogo">
+          </label>
+          <div class="field">
+            <span>Logo (para la portada del PDF)</span>
+            <div class="logo-box">
+              <img id="logoPreview" alt="Vista previa del logo" hidden>
+              <span id="logoEmpty" class="muted">Sin logo</span>
+            </div>
+            <div class="row-actions">
+              <label class="btn" for="sLogo">Subir logo</label>
+              <input id="sLogo" type="file" accept="image/*" class="sr-only">
+              <button type="button" class="btn" id="btnLogoRemove">Quitar logo</button>
+            </div>
+            <small class="muted">Funciona mejor un PNG con fondo transparente. Se guarda solo en tu navegador.</small>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Categorías</h2>
+          <ul id="catList" class="cat-list"></ul>
+          <form id="catForm" class="inline-form">
+            <label class="sr-only" for="catName">Nueva categoría</label>
+            <input id="catName" type="text" maxlength="40" placeholder="Nueva categoría (ej. Tablets)" required>
+            <button type="submit" class="btn">Agregar</button>
+          </form>
+          <small class="muted">Cada categoría genera su propio botón de PDF.</small>
+        </section>
+
+        <section class="card">
+          <h2>Respaldo</h2>
+          <p class="muted">Descarga un archivo con todo tu catálogo para guardarlo o pasarlo a otro dispositivo (por ejemplo, de la PC al celular).</p>
+          <div class="row-actions">
+            <button type="button" class="btn primary" id="btnBackup">Exportar respaldo</button>
+            <label class="btn" for="sImport">Importar respaldo</label>
+            <input id="sImport" type="file" accept="application/json,.json" class="sr-only">
+          </div>
+          <small id="lastBackup" class="muted"></small>
+        </section>
+
+        <section class="card">
+          <h2>Datos</h2>
+          <div class="row-actions">
+            <button type="button" class="btn" id="btnDemo">Cargar demostración</button>
+            <button type="button" class="btn danger" id="btnWipe">Borrar todo</button>
+          </div>
+          <small class="muted">La demostración agrega 10 productos de ejemplo. "Borrar todo" elimina productos, logo y ajustes.</small>
+        </section>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===== FORMULARIO DE PRODUCTO ===== -->
+  <dialog id="productDialog" aria-labelledby="dialogTitle">
+    <form id="productForm">
+      <header class="dlg-head">
+        <h2 id="dialogTitle">Nuevo producto</h2>
+        <button type="button" class="icon-btn" id="closeDialog" aria-label="Cerrar">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="dlg-body">
+        <div class="grid-2">
+          <label class="field">
+            <span>Nombre</span>
+            <input id="fName" type="text" maxlength="80" required>
+          </label>
+          <label class="field">
+            <span>Marca</span>
+            <input id="fBrand" type="text" maxlength="40">
+          </label>
+        </div>
+
+        <div class="grid-3">
+          <label class="field">
+            <span>Categoría</span>
+            <select id="fCategory" required></select>
+          </label>
+          <label class="field" id="typeWrap" hidden>
+            <span>Tipo</span>
+            <select id="fType"></select>
+          </label>
+          <label class="field">
+            <span>Precio base (USD)</span>
+            <input id="fPrice" type="number" min="0" step="0.01" inputmode="decimal" required>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Descripción</span>
+          <textarea id="fDesc" rows="3" maxlength="400"></textarea>
+        </label>
+
+        <div class="field">
+          <span>Foto principal</span>
+          <div class="photo-row">
+            <div class="photo-box">
+              <img id="photoPreview" alt="Vista previa de la foto" hidden>
+              <span id="photoEmpty" class="muted">Sin foto</span>
+            </div>
+            <div class="row-actions">
+              <label class="btn" for="fPhoto">Elegir foto</label>
+              <input id="fPhoto" type="file" accept="image/*" class="sr-only">
+              <button type="button" class="btn" id="btnPhotoRemove">Quitar</button>
+            </div>
+          </div>
+          <small class="muted">La foto se reduce automáticamente para que el PDF no pese demasiado.</small>
+        </div>
+
+        <fieldset class="field">
+          <legend>Especificaciones</legend>
+          <div id="specsList" class="kv-list"></div>
+          <button type="button" class="btn small" id="btnAddSpec">+ Agregar especificación</button>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Variantes (cada una con su precio)</legend>
+          <div id="variantsList" class="kv-list"></div>
+          <button type="button" class="btn small" id="btnAddVariant">+ Agregar variante</button>
+        </fieldset>
+
+        <label class="check">
+          <input id="fAvailable" type="checkbox" checked>
+          <span>Disponible <small class="muted">(si lo desmarcas, no aparece en los PDF)</small></span>
+        </label>
+      </div>
+
+      <footer class="dlg-foot">
+        <button type="button" class="btn" id="btnCancel">Cancelar</button>
+        <button type="submit" class="btn primary">Guardar producto</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>
