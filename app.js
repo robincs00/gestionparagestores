@@ -1,16 +1,16 @@
 'use strict';
 
 /* =====================================================================
-   Catálogo de productos — JavaScript puro
-   Secciones:
-   1. Utilidades
-   2. Almacenamiento (IndexedDB)
-   3. Estado y datos por defecto
-   4. Interfaz: lista, filtros, exportación y ajustes
-   5. Formulario de producto
-   6. Respaldo y demostración
-   7. Generación de PDF (jsPDF)
-   8. Inicio
+  Catálogo de productos — JavaScript puro
+  Secciones:
+  1. Utilidades
+  2. Almacenamiento (IndexedDB)
+  3. Estado y datos por defecto
+  4. Interfaz: lista, filtros, exportación y ajustes
+  5. Formulario de producto
+  6. Respaldo y demostración
+  7. Generación de PDF (jsPDF)
+  8. Inicio
    ===================================================================== */
 
 /* ---------- 1. Utilidades ---------- */
@@ -460,7 +460,17 @@ async function loadDemo() {
 }
 
 /* ---------- 7. Generación de PDF (jsPDF) ---------- */
+/* ---------- 7. Generación de PDF (jsPDF) ---------- */
 const PDF = { W: 612, H: 792, M: 36, accent: [15, 118, 110], ink: [28, 27, 25], muted: [95, 92, 85], line: [228, 226, 220] };
+
+// Limpia caracteres que la fuente Helvetica no entiende (emojis, símbolos raros)
+function cleanText(text) {
+  if (!text) return '';
+  return String(text)
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '') // Quita emojis
+    .replace(/[^\x00-\xFF]/g, '') // Quita cualquier otro carácter fuera de Latin-1
+    .trim();
+}
 
 function fit(doc, text, width) {
   text = String(text ?? '');
@@ -487,12 +497,12 @@ function drawCover(doc, title) {
     addFit(doc, logo, W / 2 - 150, 170, 300, 300);
   } else {
     doc.setFont('helvetica', 'bold'); doc.setFontSize(34); doc.setTextColor(...ink);
-    doc.text(doc.splitTextToSize(businessName || 'Catálogo', 460), W / 2, 320, { align: 'center' });
+    doc.text(doc.splitTextToSize(cleanText(businessName) || 'Catálogo', 460), W / 2, 320, { align: 'center' });
   }
   doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...muted);
   doc.text('CATÁLOGO', W / 2, 520, { align: 'center' });
   doc.setFontSize(26); doc.setTextColor(...ink);
-  doc.text(fit(doc, title, 460), W / 2, 552, { align: 'center' });
+  doc.text(fit(doc, cleanText(title), 460), W / 2, 552, { align: 'center' });
   doc.setFont('helvetica', 'normal'); doc.setFontSize(13); doc.setTextColor(...muted);
   doc.text(new Date().toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' }), W / 2, 578, { align: 'center' });
 }
@@ -501,9 +511,9 @@ function drawHeader(doc, title, page, pages) {
   const { W, H, M, ink, muted, line } = PDF;
   const { logo, businessName } = state.settings;
   if (logo) addFit(doc, logo, M, M - 4, 90, 30);
-  else { doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...ink); doc.text(fit(doc, businessName || 'Catálogo', 200), M, M + 14); }
+  else { doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...ink); doc.text(fit(doc, cleanText(businessName) || 'Catálogo', 200), M, M + 14); }
   doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(...ink);
-  doc.text(fit(doc, title, 300), W - M, M + 14, { align: 'right' });
+  doc.text(fit(doc, cleanText(title), 300), W - M, M + 14, { align: 'right' });
   doc.setDrawColor(...line); doc.setLineWidth(0.8); doc.line(M, M + 34, W - M, M + 34);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...muted);
   doc.text(`Precios en USD · Página ${page} de ${pages}`, W / 2, H - 22, { align: 'center' });
@@ -512,6 +522,7 @@ function drawHeader(doc, title, page, pages) {
 function drawCard(doc, p, x, y, w, h, showCat) {
   const { accent, ink, muted, line } = PDF;
   const pad = 12, iw = w - pad * 2;
+  
   doc.setDrawColor(...line); doc.setLineWidth(0.8); doc.roundedRect(x, y, w, h, 8, 8, 'S');
 
   // Foto principal
@@ -522,38 +533,70 @@ function drawCard(doc, p, x, y, w, h, showCat) {
   // Nombre y marca
   let cy = y + pad + 100 + 17;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...ink);
-  const nameLines = doc.splitTextToSize(p.name, iw).slice(0, 2);
+  const nameLines = doc.splitTextToSize(cleanText(p.name), iw).slice(0, 2);
   nameLines.forEach((l, i) => doc.text(l, x + pad, cy + i * 15));
+  
   cy += (nameLines.length - 1) * 15 + 13;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...muted);
-  doc.text(fit(doc, [p.brand, showCat ? p.category : '', p.type].filter(Boolean).join(' · '), iw), x + pad, cy);
+  const meta = [cleanText(p.brand), showCat ? cleanText(p.category) : '', cleanText(p.type)].filter(Boolean).join(' · ');
+  doc.text(fit(doc, meta, iw), x + pad, cy);
 
-  // Especificaciones (hasta 5)
+  // --- ESPECIFICACIONES CON WRAP ---
   cy += 15; doc.setFontSize(8.5);
+  
   (p.specs || []).slice(0, 5).forEach((s) => {
-    const lab = s.label + ': ';
+    // Si ya no cabe en la tarjeta, paramos
+    if (cy > y + h - 45) return; 
+    
+    const lab = cleanText(s.label) + ': ';
+    const val = cleanText(s.value);
+    
+    // La etiqueta ocupa máximo el 40% del ancho
+    const maxLabelW = iw * 0.4;
+    const labelText = fit(doc, lab, maxLabelW);
+    const labelW = doc.getTextWidth(labelText);
+    
+    // El valor ocupa el resto del espacio (60%)
+    const valueW = iw - labelW;
+    
+    // Dividimos el valor en varias líneas si es necesario
+    const valLines = doc.splitTextToSize(val, valueW);
+    
+    // Dibujamos la etiqueta en la primera línea
     doc.setFont('helvetica', 'bold'); doc.setTextColor(...muted);
-    doc.text(fit(doc, lab, iw * 0.6), x + pad, cy);
-    const lw = Math.min(doc.getTextWidth(lab), iw * 0.6);
+    doc.text(labelText, x + pad, cy);
+    
+    // Dibujamos cada línea del valor
     doc.setFont('helvetica', 'normal'); doc.setTextColor(...ink);
-    doc.text(fit(doc, s.value, iw - lw), x + pad + lw, cy);
-    cy += 10.5;
+    valLines.forEach((line, i) => {
+      // Comprobamos que quepa antes de dibujar cada línea
+      if (cy + (i * 10.5) > y + h - 45) return; 
+      doc.text(line, x + pad + labelW, cy + (i * 10.5));
+    });
+    
+    // Avanzamos el cursor según el número de líneas que ocupó el valor
+    cy += Math.max(1, valLines.length) * 10.5;
   });
 
-  // Variantes (hasta 3)
+  // --- VARIANTES (si hay y hay espacio) ---
   const vs = p.variants || [];
-  if (vs.length) {
+  if (vs.length && cy < y + h - 35) {
     cy += 1; doc.setDrawColor(...line); doc.line(x + pad, cy, x + w - pad, cy); cy += 11;
     vs.slice(0, 3).forEach((v) => {
+      if (cy > y + h - 30) return;
       const price = money(v.price);
       doc.setFont('helvetica', 'bold'); doc.setTextColor(...ink);
       const pw = doc.getTextWidth(price);
       doc.text(price, x + w - pad, cy, { align: 'right' });
+      
       doc.setFont('helvetica', 'normal');
-      doc.text(fit(doc, v.label, iw - pw - 8), x + pad, cy);
+      doc.text(fit(doc, cleanText(v.label), iw - pw - 8), x + pad, cy);
       cy += 10.5;
     });
-    if (vs.length > 3) { doc.setTextColor(...muted); doc.text(`+${vs.length - 3} variante${vs.length - 3 === 1 ? '' : 's'} más`, x + pad, cy); }
+    if (vs.length > 3 && cy < y + h - 20) { 
+      doc.setTextColor(...muted); 
+      doc.text(`+${vs.length - 3} variante(s)`, x + pad, cy); 
+    }
   }
 
   // Precio base
@@ -565,6 +608,7 @@ function drawCard(doc, p, x, y, w, h, showCat) {
 
 function generatePdf(cat) {
   if (!window.jspdf) { toast('No se pudo cargar la librería de PDF. Revisa tu conexión a internet.', 'error'); return; }
+  
   const list = state.products
     .filter((p) => p.available !== false && (cat === 'all' || p.category === cat))
     .sort((a, b) => a.price - b.price);
